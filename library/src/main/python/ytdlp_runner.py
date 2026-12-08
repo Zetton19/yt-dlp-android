@@ -117,6 +117,49 @@ def execute_debug(url, output_template, cli_flags,
     Use for debugging integration issues.
     """
     opts = _cli_to_opts(cli_flags or [])
+
+    if log_callback is not None:
+        import os
+        import subprocess
+
+        runtime = opts.get('js_runtimes', {}).get('quickjs', {})
+        qjs_path = runtime.get('path') if isinstance(runtime, dict) else None
+
+        log_callback.onLog(
+            'DEBUG',
+            'ZAVE LD_PRELOAD: ' + repr(os.environ.get('LD_PRELOAD'))
+        )
+
+        if qjs_path:
+            for label, clean_env in (
+                ('INHERITED', False),
+                ('WITHOUT_LD_PRELOAD', True),
+            ):
+                env = os.environ.copy()
+                if clean_env:
+                    env.pop('LD_PRELOAD', None)
+
+                try:
+                    result = subprocess.run(
+                        [qjs_path, '--help'],
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        env=env,
+                        timeout=10,
+                    )
+                    log_callback.onLog(
+                        'DEBUG',
+                        'ZAVE QUICKJS ' + label
+                        + ' exit=' + str(result.returncode)
+                        + ' output=' + repr(result.stdout[:500])
+                    )
+                except Exception as exc:
+                    log_callback.onLog(
+                        'ERROR',
+                        'ZAVE QUICKJS ' + label + ' probe failed: ' + repr(exc)
+                    )
+
     if output_template:
         opts['outtmpl'] = output_template
     if log_callback is not None:
