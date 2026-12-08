@@ -17,6 +17,9 @@ _FLAG_MAP = {
     '--output':              ('outtmpl',             True),
     '--cookies':             ('cookiefile',           True),
     '--proxy':               ('proxy',               True),
+    '--js-runtimes':         ('_js_runtime',          True),
+    '--verbose':             ('verbose',              False),
+    '--no-warnings':         ('no_warnings',          False),
     '--add-header':          ('_header',              True),
     '--user-agent':          ('_user_agent',          True),
     '--restrict-filenames':  ('restrictfilenames',    False),
@@ -61,7 +64,13 @@ def _cli_to_opts(cli_flags):
                 i += 1
                 continue
             val = flags[i + 1]
-            if key == '_header':
+            if key == '_js_runtime':
+                runtime, sep, path = val.partition(':')
+                if runtime:
+                    opts.setdefault('js_runtimes', {})[runtime] = (
+                        {'path': path} if sep and path else {}
+                    )
+            elif key == '_header':
                 name, _, value = val.partition(':')
                 opts.setdefault('http_headers', {})[name.strip()] = value.strip()
             elif key == '_user_agent':
