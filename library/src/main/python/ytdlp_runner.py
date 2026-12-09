@@ -118,47 +118,55 @@ def execute_debug(url, output_template, cli_flags,
     """
     opts = _cli_to_opts(cli_flags or [])
 
+    import os
+    import subprocess
+
+    runtime = opts.get('js_runtimes', {}).get('quickjs', {})
+    qjs_path = runtime.get('path') if isinstance(runtime, dict) else None
+
+    original_ld_library_path = os.environ.get('LD_LIBRARY_PATH')
+
+    if qjs_path:
+        native_dir = os.path.dirname(qjs_path)
+        existing_path = original_ld_library_path or ''
+
+        os.environ['LD_LIBRARY_PATH'] = (
+            native_dir
+            + (os.pathsep + existing_path if existing_path else '')
+        )
+
     if log_callback is not None:
-        import os
-        import subprocess
-
-        runtime = opts.get('js_runtimes', {}).get('quickjs', {})
-        qjs_path = runtime.get('path') if isinstance(runtime, dict) else None
-
         log_callback.onLog(
             'DEBUG',
             'ZAVE LD_PRELOAD: ' + repr(os.environ.get('LD_PRELOAD'))
         )
+        log_callback.onLog(
+            'DEBUG',
+            'ZAVE LD_LIBRARY_PATH: '
+            + repr(os.environ.get('LD_LIBRARY_PATH'))
+        )
 
         if qjs_path:
-            for label, clean_env in (
-                ('INHERITED', False),
-                ('WITHOUT_LD_PRELOAD', True),
-            ):
-                env = os.environ.copy()
-                if clean_env:
-                    env.pop('LD_PRELOAD', None)
-
-                try:
-                    result = subprocess.run(
-                        [qjs_path, '--help'],
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.STDOUT,
-                        text=True,
-                        env=env,
-                        timeout=10,
-                    )
-                    log_callback.onLog(
-                        'DEBUG',
-                        'ZAVE QUICKJS ' + label
-                        + ' exit=' + str(result.returncode)
-                        + ' output=' + repr(result.stdout[:500])
-                    )
-                except Exception as exc:
-                    log_callback.onLog(
-                        'ERROR',
-                        'ZAVE QUICKJS ' + label + ' probe failed: ' + repr(exc)
-                    )
+            try:
+                result = subprocess.run(
+                    [qjs_path, '--help'],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    env=os.environ.copy(),
+                    timeout=10,
+                )
+                log_callback.onLog(
+                    'DEBUG',
+                    'ZAVE QUICKJS WITH_LIBRARY_PATH exit='
+                    + str(result.returncode)
+                    + ' output=' + repr(result.stdout[:500])
+                )
+            except Exception as exc:
+                log_callback.onLog(
+                    'ERROR',
+                    'ZAVE QUICKJS probe failed: ' + repr(exc)
+                )
 
     if output_template:
         opts['outtmpl'] = output_template
@@ -182,8 +190,15 @@ def execute_debug(url, output_template, cli_flags,
                 except Exception:
                     pass
         opts['progress_hooks'] = [_hook]
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        return ydl.download([url])
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            return ydl.download([url])
+    finally:
+        if qjs_path:
+            if original_ld_library_path is None:
+                os.environ.pop('LD_LIBRARY_PATH', None)
+            else:
+                os.environ['LD_LIBRARY_PATH'] = original_ld_library_path
 
 
 # ---------------------------------------------------------------------------
