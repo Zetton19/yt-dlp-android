@@ -91,3 +91,12 @@ Jokobee provides the tool. Lawful use is your responsibility.
 --------------------------------------------------------------------------------
 Build scripts and packaging: copyright (c) 2026 Jokobee (www.jokobee.com)
 ================================================================================
+
+--------------------------------------------------------------------------------
+YT-DLP-EJS
+--------------------------------------------------------------------------------
+Copyright and license information: Unlicense (public domain dedication).
+Bundled JavaScript challenge solver components.
+Repository: https://github.com/yt-dlp/ejs
+License: https://unlicense.org/
+--------------------------------------------------------------------------------
