@@ -18,6 +18,7 @@ _FLAG_MAP = {
     '--cookies':             ('cookiefile',           True),
     '--proxy':               ('proxy',               True),
     '--js-runtimes':         ('_js_runtime',          True),
+    '--remote-components':   ('_remote_components',    True),
     '--verbose':             ('verbose',              False),
     '--no-warnings':         ('no_warnings',          False),
     '--add-header':          ('_header',              True),
@@ -70,6 +71,11 @@ def _cli_to_opts(cli_flags):
                     opts.setdefault('js_runtimes', {})[runtime] = (
                         {'path': path} if sep and path else {}
                     )
+            elif key == '_remote_components':
+                components = {
+                    item.strip() for item in val.split(',') if item.strip()
+                }
+                opts.setdefault('remote_components', set()).update(components)
             elif key == '_header':
                 name, _, value = val.partition(':')
                 opts.setdefault('http_headers', {})[name.strip()] = value.strip()
