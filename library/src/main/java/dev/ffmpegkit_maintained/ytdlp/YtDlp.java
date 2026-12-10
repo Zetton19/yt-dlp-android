@@ -79,6 +79,21 @@ public class YtDlp {
         });
     }
 
+    public static String inspectFormats(String url, String[] options)
+            throws YtDlpException {
+        ensureInitialized();
+        try {
+            PyObject runner = Python.getInstance().getModule("ytdlp_runner");
+            return runner
+                    .callAttr("inspect_formats", url, options)
+                    .toJava(String.class);
+        } catch (PyException e) {
+            throw new YtDlpException(e.getMessage(), e);
+        } catch (Exception e) {
+            throw new YtDlpException(e.getMessage(), e);
+        }
+    }
+
     public static void updateYtDlp(Context context, UpdateCallback callback) {
         executor.execute(() -> {
             if (callback != null) {

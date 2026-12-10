@@ -233,3 +233,97 @@ def _run(url, output_template, cli_flags, progress_callback):
 
     with yt_dlp.YoutubeDL(opts) as ydl:
         return ydl.download([url])
+
+
+# ---------------------------------------------------------------------------
+# ZAVE: Dynamic format inspection
+# ---------------------------------------------------------------------------
+
+def inspect_formats(url, cli_flags=None):
+    """
+    Inspect available formats without downloading.
+    Returns JSON containing actual video/audio format information.
+    """
+    import json
+    import os
+
+    opts = _cli_to_opts(cli_flags or [])
+    opts['quiet'] = True
+    opts['no_warnings'] = True
+    opts['skip_download'] = True
+
+    runtime = opts.get('js_runtimes', {}).get('quickjs', {})
+    qjs_path = runtime.get('path') if isinstance(runtime, dict) else None
+    original_ld_library_path = os.environ.get('LD_LIBRARY_PATH')
+
+    if qjs_path:
+        native_dir = os.path.dirname(qjs_path)
+        existing_path = original_ld_library_path or ''
+        os.environ['LD_LIBRARY_PATH'] = (
+            native_dir
+            + (os.pathsep + existing_path if existing_path else '')
+        )
+
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+
+        if not info:
+            raise Exception('Informasi video tidak ditemukan.')
+
+        formats = []
+
+        for item in info.get('formats') or []:
+            if not isinstance(item, dict):
+                continue
+
+            video_codec = item.get('vcodec') or 'none'
+            audio_codec = item.get('acodec') or 'none'
+
+            formats.append({
+                'format_id': str(item.get('format_id') or ''),
+                'height': item.get('height'),
+                'width': item.get('width'),
+                'ext': str(item.get('ext') or ''),
+                'vcodec': str(video_codec),
+                'acodec': str(audio_codec),
+                'fps': item.get('fps'),
+                'filesize': (
+                    item.get('filesize')
+                    or item.get('filesize_approx')
+                ),
+                'format_note': str(item.get('format_note') or ''),
+                'has_video': video_codec != 'none',
+                'has_audio': audio_codec != 'none',
+            })
+
+        formats.sort(
+            key=lambda item: (
+                item['height'] or 0,
+                item['fps'] or 0,
+                item['width'] or 0
+            )
+        )
+
+        resolutions = sorted({
+            item['height']
+            for item in formats
+            if item['has_video'] and item['height']
+        })
+
+        result = {
+            'success': True,
+            'title': str(info.get('title') or ''),
+            'duration': info.get('duration'),
+            'resolutions': resolutions,
+            'formats': formats,
+        }
+
+        return json.dumps(result, ensure_ascii=False)
+
+    finally:
+        if qjs_path:
+            if original_ld_library_path is None:
+                os.environ.pop('LD_LIBRARY_PATH', None)
+            else:
+                os.environ['LD_LIBRARY_PATH'] = original_ld_library_path
