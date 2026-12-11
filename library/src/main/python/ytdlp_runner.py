@@ -261,6 +261,9 @@ def execute_debug(url, output_template, cli_flags,
                 direct_network_error = False
 
                 while current is not None:
+                    if isinstance(current, urllib.error.HTTPError):
+                        break
+
                     if isinstance(current, (
                         ssl.SSLError,
                         socket.timeout,
@@ -283,8 +286,18 @@ def execute_debug(url, output_template, cli_flags,
                     "eof occurred in violation of protocol",
                 )
 
+                has_http_error = False
+                current = exc
+
+                while current is not None:
+                    if isinstance(current, urllib.error.HTTPError):
+                        has_http_error = True
+                        break
+                    current = current.__cause__ or current.__context__
+
                 wrapped_tls_webpage_error = (
                     isinstance(exc, DownloadError)
+                    and not has_http_error
                     and "unable to download webpage" in error_text
                     and any(marker in error_text for marker in tls_markers)
                 )
@@ -394,6 +407,9 @@ def inspect_formats(url, cli_flags=None):
                 direct_network_error = False
 
                 while current is not None:
+                    if isinstance(current, urllib.error.HTTPError):
+                        break
+
                     if isinstance(current, (
                         ssl.SSLError,
                         socket.timeout,
@@ -416,8 +432,18 @@ def inspect_formats(url, cli_flags=None):
                     "eof occurred in violation of protocol",
                 )
 
+                has_http_error = False
+                current = exc
+
+                while current is not None:
+                    if isinstance(current, urllib.error.HTTPError):
+                        has_http_error = True
+                        break
+                    current = current.__cause__ or current.__context__
+
                 wrapped_tls_webpage_error = (
                     isinstance(exc, DownloadError)
+                    and not has_http_error
                     and "unable to download webpage" in error_text
                     and any(marker in error_text for marker in tls_markers)
                 )
