@@ -134,6 +134,12 @@ def execute_debug(url, output_template, cli_flags,
 
     import os
     import subprocess
+    import time
+    import ssl
+    import socket
+    import urllib.error
+
+    from yt_dlp.utils import DownloadError
 
     runtime = opts.get('js_runtimes', {}).get('quickjs', {})
     qjs_path = runtime.get('path') if isinstance(runtime, dict) else None
@@ -184,29 +190,125 @@ def execute_debug(url, output_template, cli_flags,
 
     if output_template:
         opts['outtmpl'] = output_template
-    if log_callback is not None:
-        class _Logger:
-            def debug(self, msg):
-                log_callback.onLog('DEBUG' if msg.startswith('[debug]') else 'INFO', msg)
-            def warning(self, msg):
+
+    download_errors = []
+
+    class _Logger:
+        def debug(self, msg):
+            if log_callback is not None:
+                log_callback.onLog(
+                    'DEBUG' if msg.startswith('[debug]') else 'INFO',
+                    msg
+                )
+
+        def warning(self, msg):
+            if log_callback is not None:
                 log_callback.onLog('WARNING', msg)
-            def error(self, msg):
+
+        def error(self, msg):
+            download_errors.append(str(msg))
+            if log_callback is not None:
                 log_callback.onLog('ERROR', msg)
-        opts['logger'] = _Logger()
+
+    opts['logger'] = _Logger()
+
     if progress_callback is not None:
         def _hook(d):
             if d['status'] == 'downloading':
                 try:
-                    pct = float(d.get('_percent_str', '0.0%').strip().replace('%', ''))
+                    pct = float(
+                        d.get('_percent_str', '0.0%').strip().replace('%', '')
+                    )
                     eta = int(d.get('eta') or 0)
                     line = d.get('_default_template', '')
                     progress_callback.onProgressUpdate(pct, eta, line)
                 except Exception:
                     pass
         opts['progress_hooks'] = [_hook]
+
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            return ydl.download([url])
+        for attempt in range(3):
+            download_errors.clear()
+
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    result = ydl.download([url])
+
+                error_text = '\\n'.join(download_errors).lower()
+
+                tls_markers = (
+                    "ssl:",
+                    "sslerror",
+                    "tls",
+                    "unexpected eof",
+                    "eof occurred in violation of protocol",
+                )
+
+                returned_tls_error = (
+                    result != 0
+                    and "unable to download webpage" in error_text
+                    and any(marker in error_text for marker in tls_markers)
+                )
+
+                if not returned_tls_error:
+                    return result
+
+                if attempt == 2:
+                    return result
+
+            except Exception as exc:
+                current = exc
+                direct_network_error = False
+
+                while current is not None:
+                    if isinstance(current, (
+                        ssl.SSLError,
+                        socket.timeout,
+                        TimeoutError,
+                        ConnectionError,
+                        urllib.error.URLError,
+                    )):
+                        direct_network_error = True
+                        break
+
+                    current = current.__cause__ or current.__context__
+
+                error_text = str(exc).lower()
+
+                tls_markers = (
+                    "ssl:",
+                    "sslerror",
+                    "tls",
+                    "unexpected eof",
+                    "eof occurred in violation of protocol",
+                )
+
+                wrapped_tls_webpage_error = (
+                    isinstance(exc, DownloadError)
+                    and "unable to download webpage" in error_text
+                    and any(marker in error_text for marker in tls_markers)
+                )
+
+                temporary_network_error = (
+                    direct_network_error or wrapped_tls_webpage_error
+                )
+
+                if not temporary_network_error or attempt == 2:
+                    raise
+
+            delay = 2 * (attempt + 1)
+
+            if log_callback is not None:
+                log_callback.onLog(
+                    "WARNING",
+                    "Gangguan koneksi SSL/TLS sementara. Mencoba ulang "
+                    + str(attempt + 1)
+                    + "/2 dalam "
+                    + str(delay)
+                    + " detik."
+                )
+
+            time.sleep(delay)
     finally:
         if qjs_path:
             if original_ld_library_path is None:
@@ -254,6 +356,12 @@ def inspect_formats(url, cli_flags=None):
     """
     import json
     import os
+    import time
+    import ssl
+    import socket
+    import urllib.error
+
+    from yt_dlp.utils import DownloadError
 
     opts = _cli_to_opts(cli_flags or [])
     opts['quiet'] = True
@@ -273,8 +381,56 @@ def inspect_formats(url, cli_flags=None):
         )
 
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=False)
+        info = None
+
+        for attempt in range(3):
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    info = ydl.extract_info(url, download=False)
+                break
+
+            except Exception as exc:
+                current = exc
+                direct_network_error = False
+
+                while current is not None:
+                    if isinstance(current, (
+                        ssl.SSLError,
+                        socket.timeout,
+                        TimeoutError,
+                        ConnectionError,
+                        urllib.error.URLError,
+                    )):
+                        direct_network_error = True
+                        break
+
+                    current = current.__cause__ or current.__context__
+
+                error_text = str(exc).lower()
+
+                tls_markers = (
+                    "ssl:",
+                    "sslerror",
+                    "tls",
+                    "unexpected eof",
+                    "eof occurred in violation of protocol",
+                )
+
+                wrapped_tls_webpage_error = (
+                    isinstance(exc, DownloadError)
+                    and "unable to download webpage" in error_text
+                    and any(marker in error_text for marker in tls_markers)
+                )
+
+                temporary_network_error = (
+                    direct_network_error or wrapped_tls_webpage_error
+                )
+
+                if not temporary_network_error or attempt == 2:
+                    raise
+
+                delay = 2 * (attempt + 1)
+                time.sleep(delay)
 
         if not info:
             raise Exception('Informasi video tidak ditemukan.')
