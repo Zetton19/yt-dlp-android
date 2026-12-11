@@ -11,6 +11,10 @@ import yt_dlp
 # CLI flag → YoutubeDL option mapping
 # ---------------------------------------------------------------------------
 _FLAG_MAP = {
+    '--retries':              ('retries', True),
+    '--fragment-retries':     ('fragment_retries', True),
+    '--extractor-retries':    ('extractor_retries', True),
+    '--socket-timeout':       ('socket_timeout', True),
     '-f':                    ('format',              True),
     '--format':              ('format',              True),
     '-o':                    ('outtmpl',             True),
