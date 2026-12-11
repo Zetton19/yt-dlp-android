@@ -93,6 +93,10 @@ def _cli_to_opts(cli_flags):
                 for pp in opts.get('postprocessors', []):
                     if pp.get('key') == 'FFmpegExtractAudio':
                         pp['preferredquality'] = val
+            elif key in ('retries', 'fragment_retries', 'extractor_retries'):
+                opts[key] = int(val)
+            elif key == 'socket_timeout':
+                opts[key] = float(val)
             else:
                 opts[key] = val
             i += 2
